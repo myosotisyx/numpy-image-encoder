@@ -1,0 +1,299 @@
+% ============================================================
+%  深圳大学实验报告模板（SZU Experiment Report Template）
+% This template can be modified according to the specific requirements of your experiment or project.
+% Produced by: Chao Fan and Kewei Ou, AI School of SZU
+% ============================================================
+
+\documentclass[a4paper,12pt]{article}
+
+% ----------------------------
+% 中文与字体支持
+% ----------------------------
+\usepackage{fontspec}    % 字体支持
+\usepackage{xeCJK}       % 中文字体支持
+\IfFontExistsTF{Noto Serif CJK SC}
+  {\setCJKmainfont{Noto Serif CJK SC}}
+  {\setCJKmainfont[AutoFakeBold=2]{SimSun}}
+
+% ----------------------------
+% 页面设置与常用宏包
+% ----------------------------
+\usepackage{geometry}    % 页面边距控制
+\geometry{left=1in, right=1in, top=1in, bottom=1in}
+
+\usepackage{longtable}   % 支持长表格
+\usepackage{graphicx}    % 插入图片
+\usepackage{fancyhdr}    % 页眉页脚控制
+\usepackage{tikz}        % 绘制框线等图形
+\usetikzlibrary{calc}    % 坐标计算
+\usepackage{verbatim}    % 显示代码块
+\usepackage{float}       % 控制图片浮动位置（[H]参数）
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage[hidelinks,hypertexnames=false]{hyperref}
+\hypersetup{pdftitle={NumPy 图像编码器实验报告}}
+\renewcommand{\figurename}{图}
+\renewcommand{\tablename}{表}
+
+% 以 XeLaTeX 编译两次。Overleaf 中需要同时上传本文件和 figs/。
+% 提交前填写封面、代码仓库和本人实际完成的工作。
+\newcommand{\StudentMajor}{人工智能（IEEE荣誉班）}
+\newcommand{\StudentName}{孙翊轩}
+\newcommand{\StudentID}{2025681122}
+\newcommand{\ExperimentDate}{2026.11.26}
+\newcommand{\SubmissionDate}{2026.11.26}
+\newcommand*{\RepositoryURL}{}
+\newcommand{\PersonalWork}{%
+  本人手动录入了部分实验代码，并运行项目的结果检查，核对程序输出。%
+}
+
+% ----------------------------
+% 页眉页脚设置
+% ----------------------------
+% \pagestyle{fancy}
+\fancyhf{} % 清空默认页眉页脚
+% \fancyhead[L]{深圳大学实验报告} % 左侧页眉文字
+\fancyhead[C]{} % 中间空
+\fancyhead[R]{} % 右侧空
+
+% ============================================================
+%                      文档开始
+% ============================================================
+
+\begin{document}
+
+% ============================================================
+% 封面页
+% ============================================================
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+    \Huge{\textbf{深 \ 圳 \ 大 \ 学 \ 实 \ 验  \ 报 \ 告}}\\[1.5cm]
+    
+    {\Large\textbf{课程名称}\quad\underline{\makebox[8cm][c]{Python程序设计}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{项目名称}}
+\underline{\makebox[8cm][c]{NumPy 图像编码器}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{学 \quad \quad 院}}
+\underline{\makebox[8cm][c]{人工智能学院}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{专 \quad \quad 业}}
+\underline{\makebox[8cm][c]{\StudentMajor}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{指导教师}}
+\underline{\makebox[8cm][c]{舒婷}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{报 \quad 告 \quad 人}}
+\underline{\makebox[3cm][c]{\StudentName}}
+\hspace{0.5cm}
+\textbf{学号}
+\underline{\makebox[3cm][c]{\StudentID}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{实验时间}}
+\underline{\makebox[8cm][c]{\ExperimentDate}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{提交时间}}
+\underline{\makebox[8cm][c]{\SubmissionDate}}}\\[1.5cm]
+
+    \vfill
+    \Large{\textbf{教务处制}}
+\end{titlepage}
+
+\newpage
+
+% ============================================================
+% 正文部分
+% ============================================================
+% Experiment Objectives
+
+
+\section{实验目的}
+
+用 NumPy 复现 OpenCLIP ViT-B-32 图像编码器的前向计算。实验使用课程附件中的
+152 个视觉参数张量、10 张测试图及独立 FP32 参考数组。图像经过预处理后为
+$[B,3,224,224]$ 的 float32 张量，最终输出为 $[B,512]$，每行对应一张图的
+$L_2$ 单位向量。实验验证固定权重下的数值一致性，整个过程在 CPU 上完成。
+
+\section{实验方案}
+
+预处理对 RGB 图像按短边缩放、中心裁剪，并逐通道标准化。编码器把图像切成
+$7\times7$ 个 $32\times32$ 的补丁。每个补丁按通道、高、宽展平为 3072 维，投影至
+768 维后拼接 CLS，再加上位置嵌入并做前置 LayerNorm。得到的 50 个 token 依次经过
+12 层 Transformer，最后取 CLS，经后置 LayerNorm、线性投影和单位长度归一化。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figs/vit_overview.png}
+  \caption{课程模板中的 ViT 结构示意。图示左上角为分类头，本实验的输出端读取 CLS 并产生 512 维图像向量。}
+  \label{fig:vit-arch}
+\end{figure}
+
+\noindent
+图~\ref{fig:vit-arch} 右侧展示了每个 Transformer 块的两条残差连接。
+第一次加回注意力的输出，第二次加回逐 token 的 MLP 输出，块前后的形状均为
+$[B,50,768]$。
+
+\newpage
+
+\section{关键实现}
+
+\paragraph{补丁顺序}
+输入先变为 $[B,3,7,32,7,32]$，再通过 \verb|transpose(0,2,4,1,3,5)|
+把两个网格轴移到通道轴之前，最后展平为 $[B,49,3072]$。对网格中第 $r$ 行第
+$c$ 列的补丁，其序号为 $7r+c$。该序号的每一行应与显式切片
+\verb|images[b, :, 32*r:32*(r+1), 32*c:32*(c+1)]| 按顺序展平后的结果一致。
+
+\paragraph{多头注意力}
+对 $Q,K,V$ 各自把末轴 768 拆成 $12\times64$，再交换头轴和 token 轴，
+得到 $[B,12,50,64]$。每张图的各个头独立计算
+\[
+  A=\operatorname{softmax}\left(\frac{QK^{\mathsf T}}{\sqrt{64}}\right),
+  \qquad C=AV.
+\]
+softmax 沿键序列计算。$C$ 交换回 $[B,50,12,64]$ 后合并各头，经过输出投影，
+并加到块的输入上。第二次归一化后执行两层 MLP，中间用 GELU，再加回第一次残差的结果。
+
+\paragraph{权重轴与输出}
+注意力和 MLP 的线性权重按 $[\mathrm{out},\mathrm{in}]$ 存储，矩阵乘法用其转置。
+最后的 \texttt{visual.proj} 存储为 $[768,512]$，用后置归一化后的 CLS 直接右乘，
+再对每个样本独立做 $L_2$ 归一化。
+
+\section{复现步骤}
+
+实测使用 Windows 11、Python 3.12.14、NumPy 2.3.5、Pillow 12.3.0 和
+imageio 2.38.2，BLAS 线程数设为 4。将课程权重及参考文件分别放回
+\texttt{weights/} 和 \texttt{assets/}，在项目根目录执行以下命令。
+
+\begin{verbatim}
+$env:OPENBLAS_NUM_THREADS = "4"
+python -m pip install -r requirements.txt
+python check.py --stage all
+python run.py --output output_tokens.npz
+\end{verbatim}
+
+\noindent
+输出 NPZ 中的 \texttt{ids} 与输入顺序相同，\texttt{output\_tokens} 保存向量。
+若需要逐阶段定位问题，可将 \texttt{all} 改为 \texttt{patches}、
+\texttt{tokens}、\texttt{block0}、\texttt{last\_tokens} 等检查项。
+
+额外推理实验使用两张宽 273、高 181 像素的合成图。渐变图的 RGB 分量分别为
+$x$、$y$ 和 $x+y$ 对 256 的余数。灰度图以 $(130,90)$ 为圆心，半径 55 像素
+以内取 255，其余取 10。可通过 \texttt{run.py} 的 \texttt{--images} 参数
+按「渐变、圆形、渐变」的顺序传入这两张图。
+
+\newpage
+
+\section{实验结果}
+
+资产检查通过，152 个张量及 10 张测试图均与课程清单一致。表~\ref{tab:errors}
+比较了 NumPy 实现和课程参考。通过条件为形状一致、数值有限且 dtype 为 float32，
+并逐元素满足 $|x-x_{\mathrm{ref}}|\leq \mathrm{atol} + 2\times10^{-4}|x_{\mathrm{ref}}|$。
+预处理、内部阶段和输出的绝对容差分别为 $2\times10^{-6}$、
+$2\times10^{-4}$ 和 $2\times10^{-5}$。
+
+\begin{table}[H]
+  \centering
+  \caption{逐阶段绝对误差}
+  \label{tab:errors}
+  \small
+  \begin{tabular}{@{}lcrrc@{}}
+    \toprule
+    阶段 & 实际形状 & 最大误差 & 平均误差 & 结果 \\
+    \midrule
+    \texttt{preprocess}   & $(10,3,224,224)$ & $0$ & $0$ & 通过 \\
+    \texttt{patches}      & $(2,49,3072)$ & $0$ & $0$ & 通过 \\
+    \texttt{tokens}       & $(2,50,768)$ & $4.387\times10^{-5}$ & $1.335\times10^{-6}$ & 通过 \\
+    \texttt{block0}       & $(2,50,768)$ & $7.147\times10^{-6}$ & $3.348\times10^{-7}$ & 通过 \\
+    \texttt{last\_tokens} & $(2,50,768)$ & $4.196\times10^{-5}$ & $2.633\times10^{-6}$ & 通过 \\
+    \texttt{output}       & $(10,512)$ & $5.662\times10^{-7}$ & $8.688\times10^{-8}$ & 通过 \\
+    \texttt{batch}        & $(3,512)$ & $4.061\times10^{-7}$ & $7.848\times10^{-8}$ & 通过 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent
+批次检查使用下标 $[1,0,1]$，覆盖乱序和重复输入。另以 RGB 渐变图、灰度圆形图和
+同一张渐变图运行推理，三行均为有效的单位向量。重复输入的对应向量最大绝对差为 0，
+两张不同图的余弦相似度为 0.739033。
+
+\section{分析与反思}
+
+在补丁对照实验中，省略轴交换仍会得到正确的输出形状，但前两张课程图的补丁最大误差为
+3.811973。恢复轴交换后误差为 0，逐块显式切片也确认两张图的 98 个补丁完全一致。
+这个对照说明检查时还应核对元素如何从原图映射到每个补丁。其余阶段的小量差异与 FP32
+舍入量级一致。这里验证的是数值复现，检索质量仍需使用带标注的独立数据评价。
+
+\section{本人贡献与工具使用}
+
+\noindent\textbf{本人贡献}\quad \PersonalWork
+
+\noindent\textbf{工具使用}\quad Codex 协助实现编码器、补充数值验证和整理报告。
+
+\ifx\RepositoryURL\empty\else
+  \noindent\textbf{代码仓库}\quad \expandafter\url\expandafter{\RepositoryURL}
+\fi
+
+\newpage
+
+% ============================================================
+% 批阅与成绩评定页
+% ============================================================
+
+% 绘制正文外框（包含批阅区域）
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[thick] 
+    ($(current page.north west)+(2cm,-3cm)$) 
+    rectangle 
+    ($(current page.south east)+(-2cm,3.5cm)$);
+\end{tikzpicture}
+
+\vspace{1cm}
+
+% 批阅区
+\noindent \textbf{指导教师批阅意见：}
+\vspace{6cm}
+\hfill
+
+\vspace{1cm}
+
+\noindent \textbf{成绩评定：}
+\vspace{2cm}
+\hfill
+
+\vspace{1cm}
+
+\noindent\hfill\textbf{指导教师签字：}\hspace*{2.5cm}\par
+\vspace{0.5cm}
+
+\hfill
+\textbf{年}\quad\quad
+\textbf{月}\quad\quad
+\textbf{日}\quad
+
+\vspace{1cm}
+
+% 备注部分
+\noindent \textbf{备注：}
+
+% 框外的注释
+\begin{tikzpicture}[remember picture, overlay]
+  \node[
+    anchor=north west,
+    inner sep=0pt,
+    text width=\dimexpr\paperwidth-4cm\relax
+  ] at ($(current page.south west)+(2cm,3.1cm)$) {
+    \begin{minipage}{\dimexpr\paperwidth-4cm\relax}
+      \small
+      \noindent
+      \textbf{注：}\;1、报告内的项目或内容设置，可根据实际情况加以调整和补充。\\[0.2cm]
+      \phantom{\textbf{注：}\;}2、教师批改学生实验报告时间应在学生提交实验报告时间后 10 日内。
+    \end{minipage}
+  };
+\end{tikzpicture}
+
+% ============================================================
+%                      文档结束
+% ============================================================
+
+\end{document}
